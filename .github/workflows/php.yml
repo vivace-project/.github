@@ -13,12 +13,20 @@
 # lowest PHP version, and once per PHP version with the highest ones. A scheduled
 # run of the caller thus shows a new release of a dependency that breaks the
 # package, without a commit.
+#
+# An application commits its composer.lock and is tested with exactly those
+# versions: it passes `lowest: false`, and every job installs from the lock file
+# when there is one.
 
 name: PHP
 
 on:
   workflow_call:
     inputs:
+      lowest:
+        description: Run the tests with the lowest versions composer.json allows as well; false for an application
+        type: boolean
+        default: true
       php-lowest:
         description: PHP version of the tests with the lowest dependencies, the lowest version composer.json allows
         type: string
@@ -76,8 +84,14 @@ jobs:
           extensions: ${{ inputs.extensions }}
           tools: composer:v2
 
+      # from composer.lock if the caller commits one (an application), else the newest versions
       - name: Install dependencies
-        run: composer update --no-interaction --no-progress
+        run: |
+          if [ -f composer.lock ]; then
+            composer install --no-interaction --no-progress
+          else
+            composer update --no-interaction --no-progress
+          fi
 
       - name: Validate composer.json
         run: composer validate --strict --no-check-lock
@@ -129,8 +143,14 @@ jobs:
           extensions: ${{ inputs.extensions }}
           tools: composer:v2
 
+      # from composer.lock if the caller commits one (an application), else the newest versions
       - name: Install dependencies
-        run: composer update --no-interaction --no-progress
+        run: |
+          if [ -f composer.lock ]; then
+            composer install --no-interaction --no-progress
+          else
+            composer update --no-interaction --no-progress
+          fi
 
       - name: Analyse
         env:
@@ -146,9 +166,8 @@ jobs:
       matrix:
         php: ${{ fromJSON(inputs.php-highest) }}
         dependencies: [highest]
-        include:
-          - php: ${{ inputs.php-lowest }}
-            dependencies: lowest
+        # the run with the lowest dependencies, unless the caller is an application
+        include: ${{ fromJSON(inputs.lowest && format('[{{"php":"{0}","dependencies":"lowest"}}]', inputs.php-lowest) || '[]') }}
     env:
       COVERAGE: ${{ inputs.coverage && matrix.dependencies == 'highest' && matrix.php == fromJSON(inputs.php-highest)[0] && 'pcov' || 'none' }}
     steps:
@@ -171,6 +190,8 @@ jobs:
         run: |
           if [ "$DEPENDENCIES" = lowest ]; then
             composer update --no-interaction --no-progress --prefer-lowest --prefer-stable
+          elif [ -f composer.lock ]; then
+            composer install --no-interaction --no-progress
           else
             composer update --no-interaction --no-progress
           fi
