@@ -1,0 +1,87 @@
+# The browser tests of a Vivace package with Playwright (playwright.config.mjs of
+# the package), against its test application, called from the CI workflow of the
+# package:
+#
+#   jobs:
+#     e2e:
+#       uses: vivace-project/.github/.github/workflows/e2e.yml@<commit> # v1.0.0
+#       with:
+#         browsers: chromium
+#
+# With CI set, Playwright allows no test.only and writes a JUnit report; the
+# traces of failed tests are kept for a week.
+
+name: Browser tests
+
+on:
+  workflow_call:
+    inputs:
+      browsers:
+        description: The Playwright browsers, separated by spaces
+        type: string
+        default: chromium firefox
+      php-version:
+        description: PHP version of the test application
+        type: string
+        default: '8.4'
+      extensions:
+        description: Additional PHP extensions of the test application, separated by commas
+        type: string
+        default: intl, pdo_sqlite, sqlite3
+      node-version:
+        description: Node version
+        type: string
+        default: '24'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ inputs.php-version }}
+          coverage: none
+          extensions: ${{ inputs.extensions }}
+          tools: composer:v2
+
+      - name: Install the PHP dependencies
+        run: composer update --no-interaction --no-progress
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+
+      - name: Install the scripts and the browsers
+        env:
+          BROWSERS: ${{ inputs.browsers }}
+        run: |
+          read -ra names <<< "$BROWSERS"
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps "${names[@]}"
+
+      - name: Run the browser tests
+        run: npx playwright test
+
+      - name: Keep the traces and the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright
+          path: |
+            test-results/
+            playwright-report.xml
+          retention-days: 7
+          if-no-files-found: ignore

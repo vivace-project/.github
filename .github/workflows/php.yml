@@ -1,0 +1,186 @@
+# The checks and tests of a Vivace PHP package, a bundle or a library, called
+# from the CI workflow of the package on every push, pull request and scheduled
+# run:
+#
+#   jobs:
+#     php:
+#       uses: vivace-project/.github/.github/workflows/php.yml@<commit> # v1.0.0
+#       with:
+#         php-lowest: '8.4'
+#
+# A package commits no composer.lock, so every run resolves the dependencies
+# anew: the tests run once with the lowest versions composer.json allows, on the
+# lowest PHP version, and once per PHP version with the highest ones. A scheduled
+# run of the caller thus shows a new release of a dependency that breaks the
+# package, without a commit.
+
+name: PHP
+
+on:
+  workflow_call:
+    inputs:
+      php-lowest:
+        description: PHP version of the tests with the lowest dependencies, the lowest version composer.json allows
+        type: string
+        default: '8.2'
+      php-highest:
+        description: PHP versions of the tests with the highest dependencies, as a JSON list
+        type: string
+        default: '["8.4", "8.5"]'
+      php-tools:
+        description: PHP version of the lint, coding standard and PHPStan jobs
+        type: string
+        default: '8.4'
+      extensions:
+        description: Additional PHP extensions of the lint, PHPStan and test jobs, separated by commas
+        type: string
+        default: ''
+      lint:
+        description: Commands after composer validate, one per line, for example the lint commands of a test application
+        type: string
+        default: ''
+      phpstan:
+        description: The PHPStan commands, one per line
+        type: string
+        default: vendor/bin/phpstan analyse --no-progress --error-format=github
+      phpunit:
+        description: The PHPUnit command
+        type: string
+        default: vendor/bin/phpunit --colors=never
+      coverage:
+        description: Print the coverage of the tests on the first PHP version of php-highest
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # composer.json and what the package lints in addition (templates, translations,
+  # the container of its test application)
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ inputs.php-tools }}
+          coverage: none
+          extensions: ${{ inputs.extensions }}
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer update --no-interaction --no-progress
+
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-lock
+
+      - name: Lint
+        if: inputs.lint != ''
+        env:
+          COMMANDS: ${{ inputs.lint }}
+        run: bash -euo pipefail -c "$COMMANDS"
+
+  # the style and the file headers (.php-cs-fixer.dist.php of the package); needs no
+  # packages
+  coding-standard:
+    name: Coding standard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ inputs.php-tools }}
+          coverage: none
+          tools: php-cs-fixer
+
+      - name: Check the coding standard and the file headers
+        run: php-cs-fixer fix --dry-run --diff --using-cache=no
+
+  # static analysis with the configuration of the package (phpstan.dist.neon)
+  phpstan:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ inputs.php-tools }}
+          coverage: none
+          extensions: ${{ inputs.extensions }}
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer update --no-interaction --no-progress
+
+      - name: Analyse
+        env:
+          COMMANDS: ${{ inputs.phpstan }}
+        run: bash -euo pipefail -c "$COMMANDS"
+
+  tests:
+    name: PHPUnit, PHP ${{ matrix.php }} (${{ matrix.dependencies }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ${{ fromJSON(inputs.php-highest) }}
+        dependencies: [highest]
+        include:
+          - php: ${{ inputs.php-lowest }}
+            dependencies: lowest
+    env:
+      COVERAGE: ${{ inputs.coverage && matrix.dependencies == 'highest' && matrix.php == fromJSON(inputs.php-highest)[0] && 'pcov' || 'none' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: ${{ env.COVERAGE }}
+          extensions: ${{ inputs.extensions }}
+          tools: composer:v2
+
+      - name: Install dependencies
+        env:
+          DEPENDENCIES: ${{ matrix.dependencies }}
+        run: |
+          if [ "$DEPENDENCIES" = lowest ]; then
+            composer update --no-interaction --no-progress --prefer-lowest --prefer-stable
+          else
+            composer update --no-interaction --no-progress
+          fi
+
+      - name: Run the tests
+        env:
+          PHPUNIT: ${{ inputs.phpunit }}
+        run: |
+          if [ "$COVERAGE" = none ]; then
+            bash -euo pipefail -c "$PHPUNIT"
+          else
+            bash -euo pipefail -c "$PHPUNIT --coverage-text"
+          fi

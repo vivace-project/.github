@@ -1,0 +1,12 @@
+# The actions of the reusable workflows are pinned to commit SHAs; Dependabot keeps
+# them current. Every change of the workflows is then tagged (v1.0.1, ...), and the
+# Dependabot of each package proposes the new tag there.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # a new release waits a week, so that a compromised one is found before it is taken
+    cooldown:
+      default-days: 7

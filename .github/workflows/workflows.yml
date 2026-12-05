@@ -1,0 +1,62 @@
+# Checks the GitHub Actions workflows of the calling repository, called from its
+# CI workflow:
+#
+#   jobs:
+#     workflows:
+#       uses: vivace-project/.github/.github/workflows/workflows.yml@<commit> # v1.0.0
+#
+# actionlint checks their syntax, their expressions and, with shellcheck, the
+# scripts of their run steps; zizmor checks their security (template injection,
+# permissions, unpinned actions, credentials left behind by the checkout).
+
+name: Workflows
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The release archive of actionlint, verified against its SHA-256. Dependabot does
+      # not see this version; update both values together.
+      - name: Install actionlint
+        env:
+          VERSION: 1.7.9
+          SHA256: 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+
+      - name: Check the workflows
+        run: '"$RUNNER_TEMP/actionlint" -color'
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Findings fail the job and show in its log; without GitHub Advanced Security,
+      # code scanning is not available in private repositories.
+      - name: Check the security of the workflows
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false

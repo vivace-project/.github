@@ -1,0 +1,26 @@
+# Checks the workflows of this repository, the reusable ones that the Vivace
+# packages call included.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflows:
+    name: Workflows
+    # actionlint does not know GitHub's "$/" syntax for this repository yet
+    uses: ./.github/workflows/workflows.yml # zizmor: ignore[self-repository]
