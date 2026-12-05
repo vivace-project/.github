@@ -7,7 +7,7 @@
 An open ecosystem of Symfony bundles for long-lived business applications,<br>
 with a lean admin framework at its core.
  
-[Core](https://github.com/vivace-project/core) · [Demo](https://github.com/vivace-project/demo) · [Contributing](https://github.com/vivace-project/core/blob/main/CONTRIBUTING.md) · [Security](https://github.com/vivace-project/core/blob/main/SECURITY.md)
+[Core](https://github.com/vivace-project/core) - [Demo](https://github.com/vivace-project/demo) - [Contributing](https://github.com/vivace-project/core/blob/main/CONTRIBUTING.md) - [Security](https://github.com/vivace-project/core/blob/main/SECURITY.md)
  
 </div>
  
@@ -50,5 +50,5 @@ Initiated by Byteworks and open to everyone who wants to help shape it.
  
 <div align="center">
 <br>
-<sub><b>Vivace</b> · Built to evolve. Keep the core lean. Let the ecosystem grow.</sub>
+<sub><b>Vivace</b>. Built to evolve. Keep the core lean. Let the ecosystem grow.</sub>
 </div>
