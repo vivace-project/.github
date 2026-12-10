@@ -19,8 +19,7 @@ The core continues a carefully selected part of the Sonata Project. The ecosyste
  
 *Vivace* is Italian for "lively", a tempo marking in music, and stands for a project that keeps moving.
  
-<!-- Update at launch -->
-> **Status:** Vivace is preparing its first stable release.
+> **Status:** Vivace 1.0 is released. Install it from [Packagist](https://packagist.org/packages/vivace-project/) and read the [documentation](https://docs.vivace-project.org/).
  
 ## Principles
  
